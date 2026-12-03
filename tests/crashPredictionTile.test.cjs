@@ -8,7 +8,7 @@ const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 const prediction = require("./loadTs.cjs")("crashPrediction");
 
-function render(matches, probability = .099, status = "live", alertUntil = 2000) {
+function render(matches, hitRate2 = .48, status = "live", alertUntil = 2000) {
   const filename = path.join(__dirname, "../app/components/CrashPredictionTile.tsx");
   const code = ts.transpileModule(fs.readFileSync(filename, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX },
@@ -17,7 +17,7 @@ function render(matches, probability = .099, status = "live", alertUntil = 2000)
   const context = { exports: {}, Date: { now: () => 1000 }, require(id) {
     if (id === "./crashPrediction") return prediction;
     if (id === "./useCrashPrediction") return { useCrashPrediction: () => ({
-      estimate: { rowMatches: matches, probability, gameIndex: 300 }, status, alertUntil,
+      estimate: { rowMatches: matches, gameIndex: 300 }, status, alertUntil,
     }) };
     if (id === "./useCrashAlertSound") return { useCrashAlertSound: (...args) => {
       soundArgs = args; return { muted: true, ready: false, toggle() {} };
@@ -26,10 +26,10 @@ function render(matches, probability = .099, status = "live", alertUntil = 2000)
     return require(id);
   }};
   vm.runInNewContext(code, context, { filename });
-  return { html: renderToStaticMarkup(React.createElement(context.exports.default)), soundArgs };
+  return { html: renderToStaticMarkup(React.createElement(context.exports.default, {hitRate2,statsStale:false})), soundArgs };
 }
 
-test("20R >=3 selects its own sound and blink, even when muted or the predictor also qualifies", () => {
+test("20R >=3 selects its own sound and blink, independently of the observed 2x rate", () => {
   for (const count of [3, 4, 5, 10]) {
     const { html, soundArgs } = render(count, .14);
     assert.deepEqual(soundArgs, ["300", 2000, "row20"]);
@@ -38,11 +38,13 @@ test("20R >=3 selects its own sound and blink, even when muted or the predictor 
   }
 });
 
-test("prediction-only alerts retain the original chime without blinking 20R", () => {
-  const { html, soundArgs } = render(2, .14);
-  assert.deepEqual(soundArgs, ["300", 2000, "prediction"]);
+test("the observed 2x rate is descriptive and does not trigger a sound", () => {
+  const { html, soundArgs } = render(2, .78);
+  assert.deepEqual(soundArgs, [null, 2000, "row20"]);
   assert.match(html, /data-row20-alert="false"/);
-  assert.equal(render(2).soundArgs[0], null);
+  assert.match(html, />78\.0%<\/strong>/);
+  assert.match(render(2,0).html, />0\.0%<\/strong>/);
+  assert.match(render(2,null).html, />--<\/strong>/);
 });
 
 test("reload, catch-up, disconnected and expired readings do not blink", () => {

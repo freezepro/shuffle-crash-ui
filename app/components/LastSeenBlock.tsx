@@ -1,6 +1,5 @@
 "use client";
 
-import { subscribeCrashStats } from "../lib/crashStats";
 
 import React, { useEffect, useState } from "react";
 import { apiUrl } from "../lib/apiBase";
@@ -8,15 +7,6 @@ import { apiUrl } from "../lib/apiBase";
 export default function LastSeenBlock() {
   const [lastSeen, setLastSeen] = useState<Record<string, number | null> | null>(null);
   const [updatedAt, setUpdatedAt] = useState<string>("");
-  const [pS2Percent, setPS2Percent] = useState<number | null>(null);
-  const [statsStale, setStatsStale] = useState(false);
-
-  useEffect(() => subscribeCrashStats(data => {
-    setStatsStale(data?.stale === true);
-    const value = data?.pS2_50;
-    setPS2Percent(typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1
-      ? Number((value * 100).toFixed(1)) : null);
-  }), []);
 
   useEffect(() => {
     let alive = true;
@@ -66,7 +56,6 @@ export default function LastSeenBlock() {
     { label: "10kx", key: "10000x" },
     { label: "100kx", key: "100000x" },
     { label: "1Mx", key: "1000000x" },
-    { label: "2x % (50)", key: "2x50%" },
   ];
 
   return (
@@ -77,18 +66,12 @@ export default function LastSeenBlock() {
       </div>
 
       <div style={styles.grid}>
-        {entries.map((entry) => {
-          const val = entry.key === "2x50%" ? pS2Percent : lastSeen[entry.key];
-          const isPercent = entry.key === "2x50%";
-          return (
-            <div key={entry.key} style={styles.card} title={isPercent && statsStale ? "Updating stats; showing last received value" : undefined}>
-              <div style={styles.label}>≥ {entry.label}</div>
-              <div style={{ ...styles.value, ...(isPercent ? { color: statsStale ? "#b8c1ca" : getPS2Color(val) } : null) }}>
-                {val === null || val === undefined ? "—" : isPercent ? `${val}%` : val}
-              </div>
-            </div>
-          );
-        })}
+        {entries.map((entry) => (
+          <div key={entry.key} style={styles.card}>
+            <div style={styles.label}>≥ {entry.label}</div>
+            <div style={styles.value}>{lastSeen[entry.key] ?? "—"}</div>
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -97,13 +80,6 @@ export default function LastSeenBlock() {
 function toNum(v: unknown): number | null {
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
-}
-
-function getPS2Color(percent: number | null) {
-  if (percent === null || !Number.isFinite(percent)) return "#e5e7eb";
-  if (percent >= 55) return "#22c55e";
-  if (percent >= 45) return "#f59e0b";
-  return "#ff4d4f";
 }
 
 const styles: Record<string, React.CSSProperties> = {

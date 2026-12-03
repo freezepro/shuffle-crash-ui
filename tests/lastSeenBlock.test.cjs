@@ -7,7 +7,7 @@ const ts = require("typescript");
 const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 
-async function renderBlock(rate) {
+async function renderBlock() {
   const states = [], effects = [], requests = [];
   let index = 0, mounted = false;
   const filename = path.join(__dirname, "../app/components/LastSeenBlock.tsx");
@@ -17,9 +17,7 @@ async function renderBlock(rate) {
   const context = { exports: {}, console, setInterval() {}, clearInterval() {},
     async fetch(url) {
       requests.push(url);
-      return { json: async () => url === "/api/medians"
-        ? { pS10: .18, pS2_50: rate }
-        : { "10x": 3, "20x": 6, "50x": 10 } };
+      return { json: async () => ({ "10x": 3, "20x": 6, "50x": 10 }) };
     },
     require(id) {
       if (id === "react") return { ...React, default: React,
@@ -31,7 +29,6 @@ async function renderBlock(rate) {
         useEffect(effect) { if (!mounted) effects.push(effect); },
       };
       if (id === "../lib/apiBase") return { apiUrl: value => value };
-      if (id === "../lib/crashStats") return { subscribeCrashStats(fn) { fn({ pS2_50: rate }); return () => {}; } };
       return require(id);
     },
   };
@@ -47,27 +44,9 @@ async function renderBlock(rate) {
   return html;
 }
 
-test("last tile shows 2x frequency over 50 rounds, retaining the 10x last-seen count", async () => {
-  const html = await renderBlock(.6);
-  assert.ok(html.includes("≥ 2x % (50)"));
-  assert.ok(html.includes(">60%</div>"));
+test("last-seen retains the multiplier ages without duplicating the 2x rate", async () => {
+  const html = await renderBlock();
   assert.ok(html.includes("≥ 10x</div>"));
   assert.ok(html.includes(">3</div>"));
-  assert.ok(!html.includes("≥ 10x %"));
-  assert.ok(!html.includes(">18%</div>"));
-});
-
-test("2x tile uses Stake colors and preserves a real zero percent", async () => {
-  for (const [rate, percent, color] of [[.6, 60, "#22c55e"], [.55, 55, "#22c55e"], [.54, 54, "#f59e0b"], [.45, 45, "#f59e0b"], [.44, 44, "#ff4d4f"], [0, 0, "#ff4d4f"]]) {
-    const html = await renderBlock(rate);
-    assert.ok(html.includes(`color:${color}">${percent}%</div>`));
-  }
-});
-
-test("missing or invalid 2x API data remains unavailable instead of showing a false zero", async () => {
-  for (const rate of [undefined, null, "", "invalid", -1, 2]) {
-    const html = await renderBlock(rate);
-    assert.ok(html.includes('color:#e5e7eb">—</div>'));
-    assert.ok(!html.includes(">0%</div>"));
-  }
+  assert.ok(!html.includes("2x % (50)"));
 });

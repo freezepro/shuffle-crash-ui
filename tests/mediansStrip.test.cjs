@@ -8,7 +8,7 @@ const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 
 function renderStrip(medians, rate, trend = null, stale = false) {
-  const states = [medians, rate, trend, stale];
+  const states = [medians, rate, .56, trend, stale];
   function load(name) {
     const base = path.join(__dirname, "../app/components", name);
     const filename = fs.existsSync(base + ".tsx") ? base + ".tsx" : base + ".ts";
@@ -62,14 +62,14 @@ test("trend arrows distinguish median units from percentage-point changes", () =
   assert.match(html, /data-pause-state="paused"/);
 });
 
-test("Med 3000 is replaced by the live 20R and 10x prediction tile", () => {
+test("Med 3000 is replaced by the live 20R and observed 2x tile", () => {
   const html = renderStrip([2.4, 2.1, 2.2, 2, 2, 2], .13);
   assert.ok(!html.includes('data-testid="median-3000"'));
   assert.ok(html.includes('data-testid="median-1000"'));
   assert.match(html, /data-testid="crash-prediction" data-status="live"/);
   assert.match(html, /3<small>\/10<\/small>/);
-  assert.match(html, />12.3%<\/strong>/);
-  assert.match(html, /Enable prediction alerts/);
+  assert.match(html, />56.0%<\/strong>/);
+  assert.match(html, /Enable 20R alerts/);
 });
 
 test("temporary disconnect keeps every median tile and its last numbers visible, marked as updating", () => {
@@ -82,7 +82,7 @@ test("temporary disconnect keeps every median tile and its last numbers visible,
   assert.ok(html.includes(">2.40x</div>"));
   assert.ok(html.includes(">13%</div>"));
   assert.ok(!html.includes(">—</div>"));
-  assert.ok(!html.includes("color:#b8c1ca"));
+  assert.match(html, /crash-hit-rate-2x" style="color:#b8c1ca">56.0%/);
   assert.ok(html.includes("color:#22c55e"));
   assert.ok(html.includes("color:#f59e0b"));
 });

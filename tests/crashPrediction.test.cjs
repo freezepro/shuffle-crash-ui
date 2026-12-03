@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { estimateCrash, mergeCrashHistory, readCrashRound, predictionAlert, rowColor, predictionColor } = require("./loadTs.cjs")("crashPrediction");
+const { estimateCrash, mergeCrashHistory, readCrashRound, rowColor, hitRateColor } = require("./loadTs.cjs")("crashPrediction");
 const rounds = () => Array.from({ length: 300 }, (_, i) => ({ gameIndex: i + 1, multiplier: 2, timestamp: "2026-09-25T12:00:00.000Z" }));
 
 function valuesFor(seed) {
@@ -11,22 +11,14 @@ function valuesFor(seed) {
   });
 }
 
-test("matches frozen Limbo v3 forecasts, not a new probability heuristic", () => {
-  const probabilities = [.09204166666666667, .08683333333333333, .09725, .12329166666666667,
-    .10245833333333333, .112875, .10245833333333333, .09204166666666667];
-  const matches = [2, 1, 1, 2, 1, 0, 1, 1];
-  probabilities.forEach((probability, i) => {
-    const result = estimateCrash(valuesFor(i + 1));
-    assert.equal(result.probability, probability);
-    assert.equal(result.rowMatches, matches[i]);
-  });
+test("20R counts remain consistent across the archived fixtures", () => {
+  [2,1,1,2,1,0,1,1].forEach((matches,i) => assert.equal(estimateCrash(valuesFor(i+1)).rowMatches,matches));
 });
 
 test("20R aligns the upcoming round, not the latest completed one", () => {
   const values = Array(300).fill(1);
   for (let age = 20; age <= 200; age += 20) values[300 - age] = 9;
   assert.equal(estimateCrash(values).rowMatches, 10);
-  assert.equal(estimateCrash(values).probability, 128 * .099 / 192, "9x does not count as a 10x outcome");
   const shifted = [1, ...values.slice(0, -1)];
   assert.equal(estimateCrash(shifted).rowMatches, 0);
   values[99] = 100;
@@ -65,18 +57,14 @@ test("holes, duplicate indexes and conflicting outcomes force a resync", () => {
   assert.equal(mergeCrashHistory(snapshot), null);
 });
 
-test("alert gates use raw >=13% or 20R>=3 and colors remain separate", () => {
-  assert.equal(predictionAlert({ probability: .129999, rowMatches: 2 }), false);
-  assert.equal(predictionAlert({ probability: .13, rowMatches: 2 }), true);
-  assert.equal(predictionAlert({ probability: .08, rowMatches: 3 }), true);
+test("20R and observed hit rate use separate colors", () => {
   assert.equal(rowColor(2), "#fbbf24");
   assert.equal(rowColor(3), "#22c55e");
   assert.equal(rowColor(4), "#22c55e");
   assert.equal(rowColor(5), "#c4a1ff");
-  assert.equal(predictionColor(.097), "#ff4d4f");
-  assert.equal(predictionColor(.1), "#d1d5db");
-  assert.equal(predictionColor(.101), "#22c55e");
-  assert.equal(predictionColor(.113), "#c4a1ff");
+  for (const [rate,color] of [[0,"#ff4d4f"],[.44,"#ff4d4f"],[.45,"#f59e0b"],[.54,"#f59e0b"],[.55,"#22c55e"],[1,"#22c55e"],[null,"#b8c1ca"]])
+    assert.equal(hitRateColor(rate,false),color);
+  assert.equal(hitRateColor(.6,true),"#b8c1ca");
 });
 
 if (process.env.BENCHMARK) {

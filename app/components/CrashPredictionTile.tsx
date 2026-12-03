@@ -1,19 +1,18 @@
 "use client";
 
 import { Volume2, VolumeX } from "lucide-react";
-import { predictionAlert, predictionColor, rowColor } from "./crashPrediction";
+import { hitRateColor, rowColor } from "./crashPrediction";
 import { useCrashPrediction } from "./useCrashPrediction";
 import { useCrashAlertSound } from "./useCrashAlertSound";
 import styles from "./CrashPredictionTile.module.css";
 
-export default function CrashPredictionTile() {
+export default function CrashPredictionTile({ hitRate2, statsStale }: { hitRate2: number | null; statsStale: boolean }) {
   const { estimate, status, alertUntil } = useCrashPrediction();
-  const alert = status === "live" && estimate !== null && predictionAlert(estimate);
-  const rowAlert = alert && estimate.rowMatches >= 3;
+  const rowAlert = status === "live" && estimate !== null && estimate.rowMatches >= 3;
   const rowPulse = rowAlert && alertUntil > Date.now();
-  const sound = useCrashAlertSound(alert ? String(estimate.gameIndex) : null, alertUntil, rowAlert ? "row20" : "prediction");
-  const soundTitle = `${sound.muted ? "Unmute" : sound.ready ? "Mute" : "Enable"} prediction alerts: three-note 20R >=3 chime; two-note 10x estimate >=13% chime. 20R takes priority. One chime per live round. Keep this tab visible.`;
-  const feedTitle = status === "live" ? `Live, after round ${estimate?.gameIndex}. Experimental estimate; no demonstrated predictive edge. Capture and network latency still apply.`
+  const sound = useCrashAlertSound(rowAlert ? String(estimate.gameIndex) : null, alertUntil, "row20");
+  const soundTitle = `${sound.muted ? "Unmute" : sound.ready ? "Mute" : "Enable"} 20R alerts: three-note chime for 3 or more matches. One chime per live round. Keep this tab visible.`;
+  const feedTitle = status === "live" ? `Live, after round ${estimate?.gameIndex}. 20R counts completed rounds.`
     : `${estimate ? `Showing last known values after round ${estimate.gameIndex}. ` : ""}${status === "syncing" ? "Synchronizing 300 consecutive rounds" : "Connecting to live rounds"}; alerts paused.`;
   const rowTitle = "20-round alignment for the NEXT round: results 20, 40, ... 200 rounds before it. On the latest page with Rows:20, the preview shows 20R through 180R; the tenth counted position, 200R, is the bottom-right grid value. Count >=9x for pattern observation only; a 9x result does not win a 10x bet.";
   return <div className={styles.tile} data-testid="crash-prediction" data-status={status}
@@ -30,10 +29,10 @@ export default function CrashPredictionTile() {
         {estimate ? <>{estimate.rowMatches}<small>/10</small></> : "--"}
       </strong>
     </div>
-    <div className={styles.reading} title="Experimental 10x estimate from the last 300 rounds, using the Limbo matching model. Baseline 9.9%; break-even 10%. Color does not mean validated edge.">
-      <span className={styles.label}>10x</span>
-      <strong data-testid="crash-estimate" style={{ color: predictionColor(estimate?.probability ?? null) }}>
-        {estimate ? `${(estimate.probability * 100).toFixed(1)}%` : "--"}
+    <div className={styles.reading} title={statsStale ? "Updating stats; showing the last known ≥2x rate over 50 rounds" : "Percentage of the last 50 completed rounds at or above 2x"}>
+      <span className={styles.label}>≥2x</span>
+      <strong data-testid="crash-hit-rate-2x" style={{ color: hitRateColor(hitRate2, statsStale) }}>
+        {hitRate2 === null ? "--" : `${(hitRate2 * 100).toFixed(1)}%`}
       </strong>
     </div>
   </div>;

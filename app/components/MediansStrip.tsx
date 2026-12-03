@@ -14,6 +14,7 @@ const WINDOWS = [50, 100, 200, 500, 1000];
 export default function MediansStrip() {
   const [medians, setMedians] = useState<Array<number | null>>([]);
   const [pS10, setPS10] = useState<number | null>(null);
+  const [hitRate2, setHitRate2] = useState<number | null>(null);
   const [trend, setTrend] = useState<MedianTrend | null>(null);
   const [stale, setStale] = useState(false);
   const prevCrossOnRef = useRef(false);
@@ -30,6 +31,7 @@ export default function MediansStrip() {
     const rate = frequencyValue(data?.pS10);
     setMedians(med);
     setPS10(rate);
+    setHitRate2(frequencyValue(data?.pS2_50));
     setTrend(readMedianTrend(data?.trend, med[0] ?? null, rate));
   }), []);
 
@@ -59,7 +61,7 @@ export default function MediansStrip() {
       data-recovery-state={!stale && trend ? trend.recoveringFromLow ? "recovering" : "none" : "unavailable"}
       style={{ ...styles.wrap, ...(!stale && pause.state === "paused" ? styles.wrapPaused : null) }}
     >
-      <div className={predictionStyles.row} role="group" aria-label="Medians and forecast">
+      <div className={predictionStyles.row} role="group" aria-label="Medians and round statistics">
         {WINDOWS.map((w) => {
           const m = mapped[w];
           const valueText = m == null ? "—" : `${m.toFixed(2)}x`;
@@ -82,7 +84,7 @@ export default function MediansStrip() {
             </div>
           );
         })}
-        <CrashPredictionTile />
+        <CrashPredictionTile hitRate2={hitRate2} statsStale={stale} />
         <div data-testid="median-tail10" style={{ ...styles.cell, ...(!stale && pause.frequencyLow ? styles.cellPaused : null) }}>
           <div style={styles.label}>
             <span>10x %</span>

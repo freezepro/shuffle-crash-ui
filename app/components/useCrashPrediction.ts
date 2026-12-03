@@ -14,9 +14,7 @@ function readEstimate(raw: unknown): CrashEstimate | null {
   const value = raw as CrashEstimate;
   return Number.isSafeInteger(value.gameIndex) && value.gameIndex >= 0
     && Number.isSafeInteger(value.rowMatches) && value.rowMatches >= 0 && value.rowMatches <= 10
-    && typeof value.probability === "number" && Number.isFinite(value.probability)
-    && value.probability >= 0 && value.probability <= 1
-    ? { gameIndex: value.gameIndex, rowMatches: value.rowMatches, probability: value.probability } : null;
+    ? { gameIndex: value.gameIndex, rowMatches: value.rowMatches } : null;
 }
 
 export function useCrashPrediction(): Reading {
