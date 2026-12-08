@@ -21,6 +21,11 @@ const CONTINUE_10X_MAX_GAP = 4;
 const FOLLOWUP_WINDOW = 200;
 const PULSE_MS = 800;
 const PULSE_COUNT = 3;
+const FOLLOWUP_FILL: Keyframe[] = [
+  { backgroundColor: "#399494", color: "#04191c", textShadow: "none" },
+  { backgroundColor: "#86ffe4", color: "#04191c", textShadow: "none" },
+  { backgroundColor: "#399494", color: "#04191c", textShadow: "none" },
+];
 
 function followupRing(gameNumber: number) {
   return <span data-crash-followup={gameNumber} aria-hidden="true" style={{
@@ -399,7 +404,7 @@ export default function StakeCrashHistory() {
   }, [rows, highlights, pageIndex, pageSize]);
 
   const historyRef = useRef<HTMLDivElement>(null);
-  const pulses = useRef(new Map<string, { node: HTMLElement; start: number }>());
+  const pulses = useRef(new Map<string, { node: HTMLElement; start: number; fill?: Animation }>());
   useEffect(() => {
     if (!historyRef.current) return;
     const next: typeof pulses.current = new Map();
@@ -409,14 +414,22 @@ export default function StakeCrashHistory() {
       const id = node.dataset.crashFollowup!;
       const prior = pulses.current.get(id);
       const start = prior?.start ?? now;
+      let fill = prior?.node === node ? prior.fill : undefined;
       // Reparenting at a column boundary must not restart a round's pulse.
       if (!reduced && node.animate && prior?.node !== node && now - start < PULSE_MS * PULSE_COUNT) {
-        const pulse = node.animate([{ opacity: 0.24 }, { opacity: 1 }, { opacity: 0.24 }], {
+        const timing = {
           duration: PULSE_MS, iterations: PULSE_COUNT, easing: "ease-in-out",
-        });
+        };
+        const pulse = node.animate([{ opacity: 0.24 }, { opacity: 1 }, { opacity: 0.24 }], timing);
         pulse.currentTime = now - start;
+        fill = node.parentElement?.animate(FOLLOWUP_FILL, timing);
+        if (fill) fill.currentTime = now - start;
       }
-      next.set(id, { node, start });
+      next.set(id, { node, start, fill });
+    }
+    // The tile can stay mounted after its qualifying marker disappears.
+    for (const [id, prior] of Array.from(pulses.current)) {
+      if (next.get(id)?.node !== prior.node) prior.fill?.cancel();
     }
     pulses.current = next;
   }, [followups, compact]);
