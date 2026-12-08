@@ -8,11 +8,11 @@ const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 const { estimateCrash } = require("./loadTs.cjs")("crashPrediction");
 
-function renderHistory(values, rowCount = 20, hooks = {}) {
+function renderHistory(values, rowCount = 20, hooks = {}, page = 0) {
   const rows = values.map((multiplier, i) => ({
     multiplier, gameNumber: 300 - i, timestamp: "2026-10-01T12:00:00.000Z",
   }));
-  const states = [rows, 0, false, hooks.compact ?? true, rowCount, rows[0]?.multiplier ?? null];
+  const states = [rows, page, false, hooks.compact ?? true, rowCount, rows[0]?.multiplier ?? null];
   const filename = path.join(__dirname, "../app/components/StakeCrashHistory.tsx");
   const code = ts.transpileModule(fs.readFileSync(filename, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX },
@@ -34,6 +34,29 @@ function renderHistory(values, rowCount = 20, hooks = {}) {
 function previews(html) {
   return [...html.matchAll(/<div[^>]*data-testid="compact-preview"[^>]*>/g)].map(match => match[0]);
 }
+
+test("pulse the next completed 10x after visible highlights, not previews or the opposite neighbour", () => {
+  const values = Array(200).fill(2);
+  values[0] = 1.03;
+  values[19] = 17; values[20] = 1.03; // Across columns, with a duplicate in the preview.
+  values[44] = 10; values[45] = 1.04; // Similar yellow, exact 10 qualifies.
+  values[70] = 1.03; values[71] = 33; // The big round came first.
+  values[90] = 9.99; values[91] = 1.03;
+  values[198] = 22; values[199] = 1.03;
+  const ids = html => [...html.matchAll(/data-crash-followup="(\d+)"/g)].map(m => Number(m[1]));
+  assert.deepEqual(ids(renderHistory(values)), [281, 256, 102]);
+  assert.deepEqual(ids(renderHistory(values, 20, {compact: false})), [281, 256, 102]);
+  assert.deepEqual(ids(renderHistory(values, 20, {}, 1)), []);
+  values[199] = 13; values.push(1.03);
+  assert.deepEqual(ids(renderHistory(values, 21)), [281, 256]);
+});
+
+test("a cluster suppresses similar triggers but an exact repeat border still counts", () => {
+  const values = Array(40).fill(2);
+  values[0] = 1.03;
+  values[10] = 15; values[11] = 1.04; values[12] = 21; values[13] = 1.03; values[14] = 13;
+  assert.deepEqual([...renderHistory(values).matchAll(/data-crash-followup="(\d+)"/g)].map(m => Number(m[1])), [288]);
+});
 
 function cellBackgrounds(html) {
   return [...html.matchAll(/<div style="([^"]*)" title="[^"]*">/g)]

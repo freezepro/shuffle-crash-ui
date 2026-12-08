@@ -18,6 +18,17 @@ const RECENT_HOT_WINDOW = 80;
 const CLUSTER_MIN_HITS = 3;
 const TRIPLE_SPAN_MAX_ROUNDS = 7;
 const CONTINUE_10X_MAX_GAP = 4;
+const FOLLOWUP_WINDOW = 200;
+const PULSE_MS = 800;
+const PULSE_COUNT = 3;
+
+function followupRing(gameNumber: number) {
+  return <span data-crash-followup={gameNumber} aria-hidden="true" style={{
+    position: "absolute", inset: 1, borderRadius: 4, pointerEvents: "none",
+    border: "2px solid #d8ffff", boxShadow: "inset 0 0 0 1px #00ceec, 0 0 8px #00bfd8",
+    opacity: 0.8,
+  }} />;
+}
 
 function buildUrl(pageIndex: number, limit: number) {
   return `${apiUrl("/api/crash")}?page=${pageIndex}&limit=${limit}`;
@@ -216,6 +227,7 @@ export default function StakeCrashHistory() {
 
   const latestMultiplierRef = useRef<number | null>(null);
   const [latestMultiplier, setLatestMultiplier] = useState<number | null>(null);
+  const loadedOffset = useRef(0);
 
 
   const fetchPage = useCallback(async (page: number, limit: number, signal?: AbortSignal) => {
@@ -248,6 +260,7 @@ export default function StakeCrashHistory() {
         parse: normalizeRow,
         onRows: (data, liveEvent) => {
           const updateGrid = () => {
+            loadedOffset.current = 0;
             setRows(data);
             if (data.length) {
               latestMultiplierRef.current = data[0].multiplier;
@@ -272,6 +285,7 @@ export default function StakeCrashHistory() {
         const data = await fetchPage(pageIndex, pageSize, controller.signal);
         if (cancelled) return;
 
+        loadedOffset.current = pageIndex * pageSize;
         setRows(data);
       } catch (e) {
         if (!cancelled) console.error("❌ fetch history error", e);
@@ -364,9 +378,52 @@ export default function StakeCrashHistory() {
     [latestMultiplier]
   );
 
+  const highlights = useMemo(() => rows.map((r, i) => {
+    if (shouldHighlight(r)) return "green";
+    if (!clusterMaps.betweenSet.has(i) && !clusterMaps.hotHitSet.has(i) && shouldHighlightSimilar(r)) return "yellow";
+    return null;
+  }), [rows, clusterMaps, shouldHighlight, shouldHighlightSimilar]);
+
+  const followups = useMemo(() => {
+    const hits = new Set<number>();
+    const offset = pageIndex * pageSize;
+    if (offset !== loadedOffset.current) return hits;
+    const end = Math.min(rows.length, FOLLOWUP_WINDOW - offset);
+    for (let older = 1; older < end; older++) {
+      const newer = rows[older - 1];
+      if (highlights[older] && newer.multiplier >= 10 && newer.gameNumber === rows[older].gameNumber + 1) {
+        hits.add(newer.gameNumber);
+      }
+    }
+    return hits;
+  }, [rows, highlights, pageIndex, pageSize]);
+
+  const historyRef = useRef<HTMLDivElement>(null);
+  const pulses = useRef(new Map<string, { node: HTMLElement; start: number }>());
+  useEffect(() => {
+    if (!historyRef.current) return;
+    const next: typeof pulses.current = new Map();
+    const now = performance.now();
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    for (const node of Array.from(historyRef.current.querySelectorAll<HTMLElement>("[data-crash-followup]"))) {
+      const id = node.dataset.crashFollowup!;
+      const prior = pulses.current.get(id);
+      const start = prior?.start ?? now;
+      // Reparenting at a column boundary must not restart a round's pulse.
+      if (!reduced && node.animate && prior?.node !== node && now - start < PULSE_MS * PULSE_COUNT) {
+        const pulse = node.animate([{ opacity: 0.24 }, { opacity: 1 }, { opacity: 0.24 }], {
+          duration: PULSE_MS, iterations: PULSE_COUNT, easing: "ease-in-out",
+        });
+        pulse.currentTime = now - start;
+      }
+      next.set(id, { node, start });
+    }
+    pulses.current = next;
+  }, [followups, compact]);
 
   return (
     <div
+      ref={historyRef}
       style={{
         background: "#020617",
         borderRadius: 14,
@@ -405,11 +462,10 @@ export default function StakeCrashHistory() {
             </div>
 
             {rows.map((r, i) => {
-              const highlightGreen = shouldHighlight(r);
+              const highlightGreen = highlights[i] === "green";
               const inClusterBetween = !highlightGreen && clusterMaps.betweenSet.has(i);
               const isClusterHit = !highlightGreen && clusterMaps.hotHitSet.has(i);
-              const highlightYellow =
-                !highlightGreen && !inClusterBetween && !isClusterHit && shouldHighlightSimilar(r);
+              const highlightYellow = highlights[i] === "yellow";
 
               return (
                 <div
@@ -449,6 +505,8 @@ export default function StakeCrashHistory() {
                   <div
                     style={{
                       textAlign: "right",
+                      position: "relative",
+                      paddingRight: followups.has(r.gameNumber) ? 8 : undefined,
                       fontWeight: 700,
                       color: r.multiplier >= 2 ? "#22c55e" : "#e5e7eb",
 
@@ -461,6 +519,7 @@ export default function StakeCrashHistory() {
                     }}
                   >
                     {multiplierKey(r.multiplier)}x
+                    {followups.has(r.gameNumber) && followupRing(r.gameNumber)}
                   </div>
                 </div>
               );
@@ -542,12 +601,11 @@ export default function StakeCrashHistory() {
               {columns.map((col, i) => (
                 <div key={i} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                   {col.map((r, j) => {
-                    const highlightGreen = shouldHighlight(r);
                     const globalIdx = compactRows > 0 ? (i * compactRows + j) : Number.POSITIVE_INFINITY;
+                    const highlightGreen = highlights[globalIdx] === "green";
                     const inClusterBetween = !highlightGreen && clusterMaps.betweenSet.has(globalIdx);
                     const isClusterHit = !highlightGreen && clusterMaps.hotHitSet.has(globalIdx);
-                    const highlightYellow =
-                      !highlightGreen && !inClusterBetween && !isClusterHit && shouldHighlightSimilar(r);
+                    const highlightYellow = highlights[globalIdx] === "yellow";
                     const inShortGap = shortGapMaps.betweenSet.has(globalIdx);
                     const isZeroGapMarker = shortGapMaps.zeroSet.has(globalIdx);
                     const shortGapStart = shortGapMaps.startSet.has(globalIdx);
@@ -594,6 +652,7 @@ export default function StakeCrashHistory() {
                         }}
                         title={formatDate(r.timestamp)}
                       >
+                        {followups.has(r.gameNumber) && followupRing(r.gameNumber)}
                         {(inShortGap || isZeroGapMarker) ? (
                           <div
                             style={{
