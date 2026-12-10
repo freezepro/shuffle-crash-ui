@@ -64,6 +64,12 @@ function multiplierKey(x: number) {
   return (Math.floor(scaled + Math.abs(scaled) * Number.EPSILON) / 100).toFixed(2);
 }
 
+function compactValue(multiplier: number) {
+  const label = multiplierKey(multiplier) + "x";
+  // Shrink only labels that do not fit their tile.
+  return <span style={{ whiteSpace: "nowrap", fontSize: `min(1em, ${100 / (0.56 * label.length)}cqi)` }}>{label}</span>;
+}
+
 function getSimilarRange(anchor: number): { min: number; max: number } {
   const a = anchor;
 
@@ -583,13 +589,8 @@ export default function StakeCrashHistory() {
                           : "rgba(17, 24, 39, 0.35)",
                       border: "1px dashed rgba(148, 163, 184, 0.18)",
                       boxShadow: "none",
-                      padding: "7px",
+                      ...styles.compactCell,
                       height: 37,
-                      boxSizing: "border-box",
-                      display: "flex",
-                      flexDirection: "column",
-                      justifyContent: "center",
-                      textAlign: "center",
                       fontWeight: 500,
                       borderRadius: 5,
                       color:
@@ -600,7 +601,7 @@ export default function StakeCrashHistory() {
                     }}
                     title={`${age}R before the next round on this page: ${multiplierKey(r.multiplier)}x. ${formatDate(r.timestamp)}`}
                   >
-                    {multiplierKey(r.multiplier)}x
+                    {compactValue(r.multiplier)}
                   </div>
                     );
                   })()
@@ -610,10 +611,19 @@ export default function StakeCrashHistory() {
 
 
             {/* MAIN GRID */}
-            <div style={{ display: "grid", gridTemplateColumns: gridCols, gap: 9 }}>
+            <div style={{
+              display: "grid", gridTemplateColumns: gridCols, gridAutoFlow: "column",
+              gridTemplateRows: `repeat(${compactRows}, 2.125rem)`, gap: "4px 9px",
+            }}>
               {columns.map((col, i) => (
-                <div key={i} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                  {col.map((r, j) => {
+                <React.Fragment key={i}>
+                  {Array.from({ length: compactRows }, (_, j) => {
+                    const r = col[j];
+                    if (!r) {
+                      return (
+                        <div key={`empty-${i}-${j}`} aria-hidden="true" style={{ visibility: "hidden" }} />
+                      );
+                    }
                     const globalIdx = compactRows > 0 ? (i * compactRows + j) : Number.POSITIVE_INFINITY;
                     const highlightGreen = highlights[globalIdx] === "green";
                     const inClusterBetween = !highlightGreen && clusterMaps.betweenSet.has(globalIdx);
@@ -628,8 +638,9 @@ export default function StakeCrashHistory() {
                     return (
                       <div
                         key={r.gameNumber}
+                        data-testid="crash-history-tile"
                         style={{
-                          fontFamily: "Arial, sans-serif",
+                          ...styles.compactCell,
                           background: highlightGreen
                             ? "rgba(34, 197, 94, 0.14)"
                             : highlightYellow
@@ -652,8 +663,6 @@ export default function StakeCrashHistory() {
                               ? "0 0 0 2px rgba(234,179,8,0.10), 0 0 18px rgba(234,179,8,0.20)"
                               : "none",
 
-                          padding: "7px",
-                          textAlign: "center",
                           fontWeight: 500,
                           color:
                             r.multiplier >= 2
@@ -681,11 +690,11 @@ export default function StakeCrashHistory() {
                             {shortGapLabel}
                           </div>
                         ) : null}
-                        {multiplierKey(r.multiplier)}x
+                        {compactValue(r.multiplier)}
                       </div>
                     );
                   })}
-                </div>
+                </React.Fragment>
               ))}
             </div>
           </div>
@@ -747,6 +756,16 @@ const rowsBtnStyle: React.CSSProperties = {
 };
 
 const styles: Record<string, React.CSSProperties> = {
+  compactCell: {
+    display: "grid",
+    placeItems: "center",
+    containerType: "inline-size",
+    boxSizing: "border-box",
+    minWidth: 0,
+    minHeight: 0,
+    padding: "0 2px",
+    fontFamily: "Arial, sans-serif",
+  },
   firstRowDivider: {
     borderTop: "1px solid rgba(148, 163, 184, 0.35)",
     boxShadow: "inset 0 1px 0 rgba(2, 6, 23, 0.55)",

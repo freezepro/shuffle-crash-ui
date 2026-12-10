@@ -59,8 +59,7 @@ test("a cluster suppresses similar triggers but an exact repeat border still cou
 });
 
 function cellBackgrounds(html) {
-  return [...html.matchAll(/<div style="([^"]*)" title="[^"]*">/g)]
-    .filter(match => match[1].startsWith("font-family:Arial"))
+  return [...html.matchAll(/<div data-testid="crash-history-tile" style="([^"]*)"/g)]
     .map(match => match[1].match(/(?:^|;)background:([^;]+)/)[1]);
 }
 
